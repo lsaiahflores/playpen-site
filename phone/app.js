@@ -121,8 +121,11 @@
 
   // ---- start
   if (!parts || parts.length !== 3) { show('v-setup'); return; }
-  if (!standalone && h) {
-    // just scanned: add it to the home screen first (or open it right away)
+  // back=1: Playpen lost the computer and sent the phone back here: look for it at once
+  var back = /[?&]back=1/.test(location.search);
+  var seen = false; try { seen = localStorage.getItem('pp_install_seen') === h; localStorage.setItem('pp_install_seen', h); } catch (e) {}
+  if (!standalone && h && !back && !seen) {
+    // just scanned (the first time for this code): add it to the home screen first (or open it right away)
     $('how').textContent = ios ? 'Tap the Share button at the bottom of Safari, then Add to Home Screen.' : /Android/.test(navigator.userAgent) ? 'Tap the browser menu (the three dots), then Add to Home screen or Install app.' : $('how').textContent;
     show('v-install');
     $('open-now').onclick = function () { show('v-finding'); find(); };
