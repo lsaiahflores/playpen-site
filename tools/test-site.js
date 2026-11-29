@@ -93,6 +93,8 @@ function staticTests() {
     for (const m of src.matchAll(/https?:\/\/[a-z0-9.-]+/gi)) {
       const h = m[0].replace(/^https?:\/\//, '').toLowerCase();
       if (/^(playpen\.site|play\.playpen\.site|api\.github\.com|github\.com|www\.w3\.org|.*\.supabase\.co|localhost|127\.0\.0\.1)/.test(h) || /^(\*|abcdefghijkl)/.test(h)) continue;
+      // (2026-11-29) the phone's away app (phone/): the relay its computer leaves its locked address in, and that address
+      if (/^phone\//.test(rel(f)) && /^(ntfy\.sh|[a-z0-9-]*\.?trycloudflare\.com)$/.test(h)) continue;
       ext.push([rel(f), h]);
     }
   }

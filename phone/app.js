@@ -1,0 +1,133 @@
+/* Playpen away from home (2026-11-29). The phone's home-screen app for using Playpen from anywhere.
+ *
+ * Playpen runs on the person's computer. When "Away from home Wi-Fi" is on there, the computer opens a Cloudflare tunnel
+ * and leaves its current address in a private mailbox on ntfy.sh, locked (AES-GCM) with a key only this phone has. The
+ * code the computer shows opens this page with, after the # (never sent to any server):
+ *     <mailbox name>.<key>.<this phone's away key>
+ * This page reads the mailbox, unlocks the newest address, checks the computer answers, and opens Playpen there. When
+ * the computer is off it says so, plainly, with NEKODE's game, and tries again by itself.
+ */
+(function () {
+  'use strict';
+  var SHELL = 'https://playpen.site/phone/';
+  var RELAY = 'https://ntfy.sh/';
+  var TUNNEL = /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/;
+  var $ = function (id) { return document.getElementById(id); };
+
+  // ---- this phone's bundle: from the address (the code just scanned, or the home-screen icon), else kept from before
+  var b = null;
+  var h = location.hash.slice(1);
+  if (/^pp-[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{40,}\.[A-Za-z0-9_-]{16,}$/.test(h)) { b = h; try { localStorage.setItem('pp_bundle', h); } catch (e) {} }
+  else { try { b = localStorage.getItem('pp_bundle'); } catch (e) { b = null; } }
+  var parts = b ? b.split('.') : null;
+
+  var standalone = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  var ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+
+  // Android: an app added from here opens at this very address (with the #), so it is set up too. (iPhone saves the
+  // address it is on by itself.)
+  if (b && !ios) {
+    try {
+      var m = { name: 'Playpen', short_name: 'Playpen', start_url: SHELL + '#' + b, scope: SHELL, display: 'standalone', background_color: '#111111', theme_color: '#111111',
+        icons: [{ src: SHELL + 'icon-192.png', sizes: '192x192', type: 'image/png' }, { src: SHELL + 'icon-512.png', sizes: '512x512', type: 'image/png' }] };
+      var l = document.createElement('link'); l.rel = 'manifest';
+      l.href = 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify(m));
+      document.head.appendChild(l);
+    } catch (e) {}
+  }
+  if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (e) {} }
+
+  function show(id) { ['v-setup', 'v-install', 'v-finding', 'v-off'].forEach(function (v) { $(v).classList.toggle('on', v === id); }); }
+
+  // ---- unlocking the address (WebCrypto; this page is https)
+  function bytes(s) {
+    s = String(s).replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    var bin = atob(s), out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function unlock(sealed) {
+    var buf = bytes(sealed);
+    return crypto.subtle.importKey('raw', bytes(parts[1]), 'AES-GCM', false, ['decrypt'])
+      .then(function (key) { return crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, key, buf.slice(12)); })
+      .then(function (plain) { return JSON.parse(new TextDecoder().decode(plain)); });
+  }
+  function timed(url, ms) {
+    var ac = window.AbortController ? new AbortController() : null;
+    var t = setTimeout(function () { try { if (ac) ac.abort(); } catch (e) {} }, ms);
+    return fetch(url, { cache: 'no-store', signal: ac ? ac.signal : undefined }).then(function (r) { clearTimeout(t); return r; }, function (e) { clearTimeout(t); throw e; });
+  }
+  // the newest addresses the computer left (newest first)
+  function addresses() {
+    return timed(RELAY + encodeURIComponent(parts[0]) + '/json?poll=1&since=12h', 10000)
+      .then(function (r) { return r.ok ? r.text() : ''; })
+      .then(function (text) {
+        var msgs = String(text || '').split('\n').map(function (line) { try { return JSON.parse(line); } catch (e) { return null; } })
+          .filter(function (x) { return x && x.event === 'message' && typeof x.message === 'string'; })
+          .sort(function (a, c) { return c.time - a.time; }).slice(0, 5);
+        return Promise.all(msgs.map(function (x) { return unlock(x.message).catch(function () { return null; }); }));
+      })
+      .then(function (list) {
+        var seen = {};
+        return list.filter(function (x) { return x && typeof x.url === 'string' && TUNNEL.test(x.url) && !seen[x.url] && (seen[x.url] = true); })
+          .map(function (x) { return x.url; });
+      });
+  }
+  function answers(url) {
+    return timed(url + '/api/remote/ping', 6000).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { return !!(j && j.ok && j.playpen); }, function () { return false; });
+  }
+  function go(url) {
+    var q = new URLSearchParams(); q.set('r', parts[2]); q.set('home', SHELL + '#' + b);
+    location.replace(url + '/remote#' + q.toString());
+  }
+
+  // ---- finding the computer, and the off screen while it can't be found
+  var last = [], tries = 0, timer = 0, offShown = false;
+  function find() {
+    clearTimeout(timer);
+    tries++;
+    var relook = !last.length || tries % 6 === 1;   // the mailbox every ~30 s; the last address every 5 s
+    (relook ? addresses().catch(function () { return last; }) : Promise.resolve(last)).then(function (list) {
+      last = list;
+      var i = 0;
+      (function next() {
+        if (i >= list.length) return notFound();
+        var url = list[i++];
+        answers(url).then(function (ok) { if (ok) found(url); else next(); });
+      })();
+    });
+  }
+  function found(url) {
+    var s = window.PNGame && window.PNGame._state ? window.PNGame._state() : null;
+    if (offShown && s && s.mode === 'play') {
+      // mid-game: never pulled away; a button says the computer is back
+      $('off-title').textContent = 'Your computer is back'; $('off-text').hidden = true; $('retry').hidden = true;
+      var back = $('back'); back.hidden = false; back.onclick = function () { go(url); };
+      return;
+    }
+    go(url);
+  }
+  function notFound() {
+    if (!offShown) {
+      offShown = true; show('v-off');
+      try { if (window.PNGame && !window.PNGame.running()) window.PNGame.start($('game')); } catch (e) {}
+    }
+    timer = setTimeout(find, 5000);
+  }
+  $('retry').onclick = function () { $('retry').textContent = 'Checking…'; tries = 0; last = []; find(); setTimeout(function () { $('retry').textContent = 'Try again'; }, 2500); };
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && parts && offShown) { tries = 0; find(); } });
+  window.addEventListener('online', function () { if (parts && offShown) { tries = 0; find(); } });
+
+  // ---- start
+  if (!parts || parts.length !== 3) { show('v-setup'); return; }
+  if (!standalone && h) {
+    // just scanned: add it to the home screen first (or open it right away)
+    $('how').textContent = ios ? 'Tap the Share button at the bottom of Safari, then Add to Home Screen.' : /Android/.test(navigator.userAgent) ? 'Tap the browser menu (the three dots), then Add to Home screen or Install app.' : $('how').textContent;
+    show('v-install');
+    $('open-now').onclick = function () { show('v-finding'); find(); };
+    return;
+  }
+  show('v-finding');
+  find();
+})();

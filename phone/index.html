@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Playpen</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://ntfy.sh https://*.trycloudflare.com; manifest-src 'self' data:; worker-src 'self'; base-uri 'self'; form-action 'none'; object-src 'none'">
+<meta name="theme-color" content="#111111">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Playpen">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#f4f4f2;--card:#fff;--ink:#141414;--mute:#6b6b6b;--line:#e3e3e0}
+@media (prefers-color-scheme:dark){:root{--bg:#0f0f0f;--card:#1a1a1a;--ink:#f2f2f2;--mute:#9a9a9a;--line:#2a2a2a}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif}
+body{display:flex;flex-direction:column;padding:max(18px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom))}
+.v{display:none;flex-direction:column;flex:1;min-height:0}
+.v.on{display:flex}
+.head{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:10px 6px 4px}
+.mark{width:54px;height:54px;color:var(--ink)}
+.mark svg{width:100%;height:100%}
+h1,h2{font-size:22px;margin:6px 0 0;letter-spacing:-.01em}
+p{color:var(--mute);margin:0;max-width:34em}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin:16px 0 0;text-align:left}
+.card b{display:block;margin-bottom:4px}
+.card p{font-size:15px}
+.btns{display:flex;gap:8px;margin-top:14px;justify-content:center;flex-wrap:wrap}
+.btn{font:inherit;font-size:15px;color:var(--ink);background:none;border:1px solid var(--line);border-radius:999px;padding:9px 18px}
+.btn.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn:active{transform:scale(.97)}
+.dots{display:inline-flex;gap:5px;margin-top:12px}
+.dots i{width:7px;height:7px;border-radius:50%;background:var(--mute);animation:d 1.2s infinite ease-in-out}
+.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes d{0%,80%,100%{opacity:.25;transform:scale(.8)}40%{opacity:1;transform:none}}
+.play{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);text-align:center;margin:18px 0 6px}
+#game{flex:1;min-height:260px;position:relative;border-radius:16px;overflow:hidden;border:1px solid var(--line)}
+.pn-game{display:block;width:100%;height:100%;touch-action:none}
+@media (prefers-reduced-motion:reduce){.dots i{animation:none;opacity:.6}}
+</style>
+</head>
+<body>
+<section class="v" id="v-setup" aria-live="polite">
+  <div class="head"><span class="mark" aria-hidden="true"><svg viewBox="-40 -40 80 80"><g fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><path d="M0-29 25.98-14 0 1-25.98-14Z"/><path d="M0-1 25.98 14 0 29-25.98 14Z"/><path d="M25.98-14v28M0 1v28M-25.98-14v28M0-29v28"/></g></svg></span>
+  <h2>Set up Playpen on this phone</h2>
+  <p>Playpen runs on your computer. To use it from anywhere: on your computer, open Playpen, click your profile at the bottom of the sidebar, turn on Away from home Wi-Fi under Your phone, and scan the code it shows.</p></div>
+</section>
+
+<section class="v" id="v-install">
+  <div class="head"><span class="mark" aria-hidden="true"><svg viewBox="-40 -40 80 80"><g fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><path d="M0-29 25.98-14 0 1-25.98-14Z"/><path d="M0-1 25.98 14 0 29-25.98 14Z"/><path d="M25.98-14v28M0 1v28M-25.98-14v28M0-29v28"/></g></svg></span>
+  <h2>Put Playpen on your home screen</h2>
+  <p>This phone is ready to use Playpen at home and away.</p></div>
+  <div class="card"><b>Add it now</b><p id="how">Open your browser's menu and choose Add to Home Screen.</p><p style="margin-top:6px;font-size:13.5px">Then open Playpen from the new icon, and use that one from now on.</p></div>
+  <div class="btns"><button class="btn on" type="button" id="open-now">Open Playpen now</button></div>
+</section>
+
+<section class="v" id="v-finding" aria-live="polite">
+  <div class="head" style="margin-top:28vh"><span class="mark" aria-hidden="true"><svg viewBox="-40 -40 80 80"><g fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><path d="M0-29 25.98-14 0 1-25.98-14Z"/><path d="M0-1 25.98 14 0 29-25.98 14Z"/><path d="M25.98-14v28M0 1v28M-25.98-14v28M0-29v28"/></g></svg></span>
+  <h2>Finding your computer</h2><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+</section>
+
+<section class="v" id="v-off" role="alert">
+  <div class="head"><span class="mark" aria-hidden="true"><svg viewBox="-40 -40 80 80"><g fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><path d="M0-29 25.98-14 0 1-25.98-14Z"/><path d="M0-1 25.98 14 0 29-25.98 14Z"/><path d="M25.98-14v28M0 1v28M-25.98-14v28M0-29v28"/></g></svg></span>
+  <h1 id="off-title">Can't reach your computer</h1>
+  <p id="off-text">Playpen runs on your computer, so it needs to be on. It may be off or asleep, or Playpen may be closed. This reconnects by itself when it's back.</p>
+  <div class="btns"><button class="btn" type="button" id="retry">Try again</button><button class="btn on" type="button" id="back" hidden>Back to Playpen</button></div></div>
+  <div class="play">Play while you wait</div>
+  <div id="game"></div>
+</section>
+<script src="game.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
