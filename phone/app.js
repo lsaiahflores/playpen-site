@@ -74,8 +74,12 @@
           .map(function (x) { return x.url; });
       });
   }
+  // the computer answers: null = no; else where to open Playpen (its home address when this phone is on the same network,
+  // which is quicker; otherwise the tunnel)
+  var LAN = /^http:\/\/(10|127|192\.168|172\.(1[6-9]|2\d|3[01]))(\.\d{1,3}){2,3}:\d{2,5}$/;
   function answers(url) {
-    return timed(url + '/api/remote/ping', 6000).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { return !!(j && j.ok && j.playpen); }, function () { return false; });
+    return timed(url + '/api/remote/ping', 6000).then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { return j && j.ok && j.playpen ? (typeof j.home === 'string' && LAN.test(j.home) ? j.home : url) : null; }, function () { return null; });
   }
   function go(url) {
     var q = new URLSearchParams(); q.set('r', parts[2]); q.set('home', SHELL + '#' + b);
@@ -94,12 +98,13 @@
       (function next() {
         if (i >= list.length) return notFound();
         var url = list[i++];
-        answers(url).then(function (ok) { if (ok) found(url); else next(); });
+        answers(url).then(function (to) { if (to) found(to); else next(); });
       })();
     });
   }
   function found(url) {
-    var s = window.PNGame && window.PNGame._state ? window.PNGame._state() : null;
+    try { localStorage.setItem('pp_found', parts[0]); } catch (e) {}
+    var s =window.PNGame && window.PNGame._state ? window.PNGame._state() : null;
     if (offShown && s && s.mode === 'play') {
       // mid-game: never pulled away; a button says the computer is back
       $('off-title').textContent = 'Your computer is back'; $('off-text').hidden = true; $('retry').hidden = true;
@@ -108,7 +113,16 @@
     }
     go(url);
   }
+  var started = Date.now();
   function notFound() {
+    // just set up: the computer may still be starting its connection (the first time it also gets Cloudflare's program),
+    // so for a while this keeps looking instead of saying the computer is off
+    var everFound = false; try { everFound = localStorage.getItem('pp_found') === parts[0]; } catch (e) {}
+    if (!offShown && !everFound && Date.now() - started < 120000) {
+      $('find-note').textContent = 'Your computer is getting ready. This takes a minute the first time.';
+      timer = setTimeout(find, 4000);
+      return;
+    }
     if (!offShown) {
       offShown = true; show('v-off');
       try { if (window.PNGame && !window.PNGame.running()) window.PNGame.start($('game')); } catch (e) {}
