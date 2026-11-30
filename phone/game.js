@@ -6,6 +6,50 @@ window.__PN_NEKODE=[".#.....#....","###...###...","####.####...","#########...",
   let best = 0;
   try { best = Number(localStorage.getItem('pp_nekode_best')) || 0; } catch { best = 0; }
 
+  // (2026-11-29) simple sounds, made on the phone (no files): little square-wave blips to match the two-tone look.
+  // A phone only lets a page make sound after a tap, so the sound starts on the first tap. Off/on is remembered.
+  let ac = null, muted = false;
+  try { muted = localStorage.getItem('pp_nekode_mute') === '1'; } catch { muted = false; }
+  function audio() {
+    if (!ac) { const A = window.AudioContext || window.webkitAudioContext; if (A) { try { ac = new A(); } catch { ac = null; } } }
+    if (ac && ac.state === 'suspended') { try { ac.resume(); } catch { /* not allowed yet */ } }
+    return ac;
+  }
+  const live = () => !muted && ac && ac.state === 'running';
+  function tone(f0, f1, dur, vol, type, at) {
+    if (!live()) return;
+    const t = ac.currentTime + (at || 0), o = ac.createOscillator(), g = ac.createGain();
+    o.type = type || 'square';
+    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + dur + 0.02);
+  }
+  let hiss = null;
+  function noise(dur, vol) {
+    if (!live()) return;
+    if (!hiss) { hiss = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.5), ac.sampleRate); const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    const s = ac.createBufferSource(), g = ac.createGain(), t = ac.currentTime;
+    s.buffer = hiss; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(g); g.connect(ac.destination); s.start(t); s.stop(t + dur);
+  }
+  const sfx = {
+    shot: () => tone(1200, 600, 0.04, 0.018),                                      // NEKODE fires a lot: very soft
+    chip: () => tone(500, 300, 0.05, 0.03),                                        // a big rock, cracked
+    pop: () => { noise(0.12, 0.07); tone(260, 90, 0.12, 0.035); },                 // a rock breaks
+    boom: () => { noise(0.28, 0.1); tone(180, 45, 0.28, 0.05); },                  // a big rock breaks
+    ship: () => { tone(660, 1320, 0.07, 0.045); tone(990, 1980, 0.08, 0.035, 'square', 0.07); },   // a bad ship
+    hit: () => { noise(0.3, 0.09); tone(320, 55, 0.4, 0.07, 'sawtooth'); },         // NEKODE is hit
+    start: () => [523, 659, 784].forEach((f, i) => tone(f, f, 0.08, 0.045, 'square', i * 0.08)),
+    over: () => [392, 330, 262, 196].forEach((f, i) => tone(f, f * 0.97, 0.15, 0.055, 'square', i * 0.16))
+  };
+  function toggleSound() {
+    muted = !muted;
+    try { localStorage.setItem('pp_nekode_mute', muted ? '1' : '0'); } catch { /* private mode */ }
+    if (!muted) { audio(); tone(784, 784, 0.07, 0.04); }
+  }
+  // the switch: a small spot under the score, top left
+  const soundBox = () => ({ x: 6, y: 30, w: 92, h: 26 });
+
   const rnd = (a, b) => a + Math.random() * (b - a);
   function colors() {
     const cs = getComputedStyle(document.body);
@@ -57,7 +101,7 @@ window.__PN_NEKODE=[".#.....#....","###...###...","####.####...","#########...",
     me.x = Math.max(me.w / 2, Math.min(W - me.w / 2, me.x));
     // NEKODE fires on its own
     st.fireT -= dt;
-    if (st.fireT <= 0) { st.fireT = Math.max(0.16, 0.3 - st.t * 0.002); st.shots.push({ x: me.x - st.p * 0.5, y: me.y - 4 }); }
+    if (st.fireT <= 0) { st.fireT = Math.max(0.16, 0.3 - st.t * 0.002); st.shots.push({ x: me.x - st.p * 0.5, y: me.y - 4 }); sfx.shot(); }
     for (const b of st.shots) b.y -= 520 * dt;
     st.shots = st.shots.filter((b) => b.y > -10);
     // asteroids, and now and then a little bad ship
@@ -76,12 +120,14 @@ window.__PN_NEKODE=[".#.....#....","###...###...","####.####...","#########...",
     for (const b of st.shots) {
       for (const r of st.rocks) if (!b.gone && !r.gone && Math.hypot(b.x - r.x, b.y - r.y) < r.r) {
         b.gone = true; r.hp -= 1;
+        if (r.hp > 0) sfx.chip();
         if (r.hp <= 0) {
           r.gone = true; burst(r.x, r.y, r.big ? 12 : 7); st.score += r.big ? 20 : 50;
+          if (r.big) sfx.boom(); else sfx.pop();
           if (r.big) { const a = rock(false, r.x - 6, r.y), c = rock(false, r.x + 6, r.y); a.vx = -rnd(40, 80); c.vx = rnd(40, 80); st.rocks.push(a, c); }
         }
       }
-      for (const s of st.ships) if (!b.gone && !s.gone && Math.abs(b.x - s.x) < s.w / 2 && Math.abs(b.y - s.y) < s.h / 2) { b.gone = true; s.gone = true; burst(s.x, s.y, 14); st.score += 100; }
+      for (const s of st.ships) if (!b.gone && !s.gone && Math.abs(b.x - s.x) < s.w / 2 && Math.abs(b.y - s.y) < s.h / 2) { b.gone = true; s.gone = true; burst(s.x, s.y, 14); st.score += 100; sfx.ship(); }
     }
     st.shots = st.shots.filter((b) => !b.gone);
     const hitMe = (x, y, r) => Math.abs(x - me.x) < me.w * 0.42 + r && Math.abs(y - (me.y + me.h / 2)) < me.h * 0.42 + r;
@@ -93,8 +139,9 @@ window.__PN_NEKODE=[".#.....#....","###...###...","####.####...","#########...",
       if (hit) {
         st.lives -= 1; st.inv = 1.6; burst(me.x, me.y + me.h / 2, 18);
         try { if (navigator.vibrate) navigator.vibrate(60); } catch { /* not every phone */ }
+        if (st.lives > 0) sfx.hit();
         if (st.lives <= 0) {
-          st.mode = 'over';
+          st.mode = 'over'; sfx.over();
           if (st.score > best) { best = st.score; try { localStorage.setItem('pp_nekode_best', String(best)); } catch { /* private mode */ } }
         }
       }
@@ -131,6 +178,10 @@ window.__PN_NEKODE=[".#.....#....","###...###...","####.####...","#########...",
       text('BEST ' + String(best).padStart(5, '0'), W / 2, 22, 12);
       for (let i = 0; i < st.lives; i++) drawGrid(SPRITE.slice(0, 5), W - 18 - (i + 1) * 9 * 2 - i * 4, 14, 2);
     }
+    // the sound switch, on every screen: SOUND ON / SOUND OFF (struck through)
+    const sb = soundBox();
+    text(muted ? 'SOUND OFF' : 'SOUND ON', sb.x + 8, sb.y + 17, 11, 'left');
+    if (muted) ctx.fillRect(sb.x + 8, sb.y + 12, 66, 1);
     if (st.mode === 'title') {
       const bob = Math.sin(st.t * 3) * 4;
       drawGrid(SPRITE, W / 2 - 6 * p * 1.6, H * 0.36 + bob, Math.round(p * 1.6));
@@ -151,17 +202,23 @@ window.__PN_NEKODE=[".#.....#....","###...###...","####.####...","#########...",
     raf = requestAnimationFrame(loop);
   }
   const point = (e) => { const r = cv.getBoundingClientRect(); return e.clientX - r.left; };
+  const pointY = (e) => { const r = cv.getBoundingClientRect(); return e.clientY == null ? -1 : e.clientY - r.top; };
   function down(e) {
     e.preventDefault();
-    if (st.mode !== 'play') { fresh('play'); }
-    targetX = point(e);
+    audio();   // the first tap is what lets a phone make sound
+    const sb = soundBox(), x = point(e), y = pointY(e);
+    if (x >= sb.x && x <= sb.x + sb.w && y >= sb.y && y <= sb.y + sb.h) { toggleSound(); return; }
+    if (st.mode !== 'play') { fresh('play'); sfx.start(); }
+    targetX = x;
   }
   function move(e) { if (e.buttons || e.pointerType === 'touch') targetX = point(e); }
   function up() { targetX = null; }
   function key(e, on) {
+    if (on) audio();
     if (e.key === 'ArrowLeft' || e.key === 'a') keys.l = on;
     else if (e.key === 'ArrowRight' || e.key === 'd') keys.r = on;
-    else if (on && (e.key === ' ' || e.key === 'Enter') && st.mode !== 'play') fresh('play');
+    else if (on && (e.key === ' ' || e.key === 'Enter') && st.mode !== 'play') { fresh('play'); sfx.start(); }
+    else if (on && (e.key === 'm' || e.key === 'M')) toggleSound();
     else return;
     e.preventDefault();
   }
@@ -191,5 +248,5 @@ window.__PN_NEKODE=[".#.....#....","###...###...","####.####...","#########...",
     cv = null; ctx = null; host = null;
   }
   // _state / _tick / _tap: for tests (play it frame by frame without a screen)
-  window.PNGame = { start, stop, running: () => !!cv, _state: () => st, _tick: (dt) => { step(dt); draw(); }, _tap: (x) => down({ preventDefault() {}, clientX: x }), _aim: (x) => { targetX = x; } };
+  window.PNGame = { start, stop, running: () => !!cv, _state: () => st, _tick: (dt) => { step(dt); draw(); }, _tap: (x, y) => down({ preventDefault() {}, clientX: x, clientY: y }), _aim: (x) => { targetX = x; }, _muted: () => muted };
 })();
