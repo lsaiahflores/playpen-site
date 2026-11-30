@@ -74,12 +74,13 @@
           .map(function (x) { return x.url; });
       });
   }
-  // the computer answers: null = no; else where to open Playpen (its home address when this phone is on the same network,
-  // which is quicker; otherwise the tunnel)
-  var LAN = /^http:\/\/(10|127|192\.168|172\.(1[6-9]|2\d|3[01]))(\.\d{1,3}){2,3}:\d{2,5}$/;
+  // the computer answers: null = no; else where to open Playpen. (2026-11-30) Always the secure tunnel address, at home
+  // too: only a secure page can keep the helper that, when the computer is off and the phone reopens the page, sends it
+  // back here instead of Safari's "server can't be found". The home address (plain http) could not. Measured: about
+  // 0.1 s more per request than the home Wi-Fi. Playing a game still opens on the home Wi-Fi (the computer decides).
   function answers(url) {
     return timed(url + '/api/remote/ping', 6000).then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (j) { return j && j.ok && j.playpen ? (typeof j.home === 'string' && LAN.test(j.home) ? j.home : url) : null; }, function () { return null; });
+      .then(function (j) { return j && j.ok && j.playpen ? url : null; }, function () { return null; });
   }
   function go(url) {
     var q = new URLSearchParams(); q.set('r', parts[2]); q.set('home', SHELL + '#' + b);
