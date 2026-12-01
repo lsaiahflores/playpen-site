@@ -15,10 +15,19 @@
   var $ = function (id) { return document.getElementById(id); };
 
   // ---- this phone's bundle: from the address (the code just scanned, or the home-screen icon), else kept from before
+  // (2026-11-30) also kept in a cookie for this site: seen live, the phone came back here in a place where the saved copy
+  // was missing (iPhone's in-app browser bar showing), and it said "Set up Playpen on this phone" to a phone that was set up
+  var BUNDLE = /^pp-[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{40,}\.[A-Za-z0-9_-]{16,}$/;
+  function cookieBundle() { var m = document.cookie.match(/(?:^|;\s*)pp_bundle=([^;]+)/); return m && BUNDLE.test(m[1]) ? m[1] : null; }
+  function keep(x) {
+    try { localStorage.setItem('pp_bundle', x); } catch (e) {}
+    try { document.cookie = 'pp_bundle=' + x + '; Path=/phone/; Max-Age=34560000; Secure; SameSite=Lax'; } catch (e) {}
+  }
   var b = null;
   var h = location.hash.slice(1);
-  if (/^pp-[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{40,}\.[A-Za-z0-9_-]{16,}$/.test(h)) { b = h; try { localStorage.setItem('pp_bundle', h); } catch (e) {} }
-  else { try { b = localStorage.getItem('pp_bundle'); } catch (e) { b = null; } }
+  if (BUNDLE.test(h)) b = h;
+  else { try { b = localStorage.getItem('pp_bundle'); } catch (e) { b = null; } if (!b || !BUNDLE.test(b)) b = cookieBundle(); }
+  if (b) keep(b);
   var parts = b ? b.split('.') : null;
 
   var standalone = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
@@ -135,9 +144,19 @@
   window.addEventListener('online', function () { if (parts && offShown) { tries = 0; find(); } });
 
   // ---- start
-  if (!parts || parts.length !== 3) { show('v-setup'); return; }
   // back=1: Playpen lost the computer and sent the phone back here: look for it at once
   var back = /[?&]back=1/.test(location.search);
+  if (!parts || parts.length !== 3) {
+    // a phone that WAS set up (sent back here by Playpen, or from the computer's address) is never told to set up from
+    // scratch: its home-screen icon still has everything
+    if (back || /\.trycloudflare\.com/.test(document.referrer || '')) {
+      $('setup-title').textContent = 'Open Playpen from your home screen';
+      $('setup-text').textContent = 'This page lost track of your computer. Close it and open Playpen from its icon on your home screen; it reconnects by itself. If that icon says the same, scan the code again: on your computer, open Playpen, click your profile, then Your phone.';
+    }
+    show('v-setup');
+    try { if (window.PNGame && !window.PNGame.running()) window.PNGame.start($('game-setup')); } catch (e) {}
+    return;
+  }
   var seen = false; try { seen = localStorage.getItem('pp_install_seen') === h; localStorage.setItem('pp_install_seen', h); } catch (e) {}
   if (!standalone && h && !back && !seen) {
     // just scanned (the first time for this code): add it to the home screen first (or open it right away)
