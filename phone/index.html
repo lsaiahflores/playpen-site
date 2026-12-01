@@ -6,7 +6,7 @@
 <title>Playpen</title>
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://ntfy.sh https://*.trycloudflare.com; manifest-src 'self' data:; worker-src 'self'; base-uri 'self'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://ntfy.sh https://*.trycloudflare.com; frame-src https://*.trycloudflare.com; manifest-src 'self' data:; worker-src 'self'; base-uri 'self'; form-action 'none'; object-src 'none'">
 <meta name="theme-color" content="#111111">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -41,6 +41,10 @@ p{color:var(--mute);margin:0;max-width:34em}
 .play{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);text-align:center;margin:18px 0 6px}
 #game,#game-setup{flex:1;min-height:260px;position:relative;border-radius:16px;overflow:hidden;border:1px solid var(--line)}
 .pn-game{display:block;width:100%;height:100%;touch-action:none}
+/* (2026-11-30) Playpen on the computer, shown inside this app: between the notch and the home bar, above the keyboard */
+#app{position:fixed;left:0;right:0;top:env(safe-area-inset-top);height:calc(100% - env(safe-area-inset-top) - env(safe-area-inset-bottom));width:100%;border:0;background:var(--bg);display:block}
+#app[hidden]{display:none}
+body.in-app{overflow:hidden;padding:0}
 @media (prefers-reduced-motion:reduce){.dots i{animation:none;opacity:.6}}
 </style>
 </head>
@@ -74,7 +78,8 @@ p{color:var(--mute);margin:0;max-width:34em}
   <div class="play">Play while you wait</div>
   <div id="game"></div>
 </section>
+<iframe id="app" title="Playpen" hidden allow="microphone; camera; autoplay; clipboard-write" referrerpolicy="no-referrer"></iframe>
 <script src="game.js?v=2"></script>
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

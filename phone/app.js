@@ -47,6 +47,7 @@
   if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (e) {} }
 
   function show(id) { ['v-setup', 'v-install', 'v-finding', 'v-off'].forEach(function (v) { $(v).classList.toggle('on', v === id); }); }
+  var offShown = false;
 
   // ---- unlocking the address (WebCrypto; this page is https)
   function bytes(s) {
@@ -87,17 +88,99 @@
   // too: only a secure page can keep the helper that, when the computer is off and the phone reopens the page, sends it
   // back here instead of Safari's "server can't be found". The home address (plain http) could not. Measured: about
   // 0.1 s more per request than the home Wi-Fi. Playing a game still opens on the home Wi-Fi (the computer decides).
+  // (2026-11-30) and whether it can be shown inside this app (embed: Playpen from 2026-11-30 on)
   function answers(url) {
     return timed(url + '/api/remote/ping', 6000).then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (j) { return j && j.ok && j.playpen ? url : null; }, function () { return null; });
+      .then(function (j) { return j && j.ok && j.playpen ? { url: url, embed: !!j.embed } : null; }, function () { return null; });
   }
-  function go(url) {
+  function go(to) {
     var q = new URLSearchParams(); q.set('r', parts[2]); q.set('home', SHELL + '#' + b);
-    location.replace(url + '/remote#' + q.toString());
+    if (to.embed) return inside(to.url, q);
+    // an older Playpen on the computer: open it the old way (leaves this app)
+    location.replace(to.url + '/remote#' + q.toString());
   }
 
+  // ---- (2026-11-30) Playpen shown INSIDE this app. Opening the computer's address in its place made iPhone show it in
+  // its in-app browser (another site than the home-screen app's), and when the computer was off and the phone came back,
+  // that browser had lost the phone's setup and said "Set up Playpen on this phone". Inside a frame the phone never
+  // leaves this app: when the computer goes, the frame goes, and this app shows its own screen and finds it again.
+  var frame = $('app'), frameUrl = '', frameReady = false, readyTimer = 0, liveTimer = 0, liveFails = 0;
+  function savedRoute() { try { var x = localStorage.getItem('pp_route') || ''; return /^chat\/[A-Za-z0-9_.-]+$/.test(x) ? x : ''; } catch (e) { return ''; } }
+  function inside(url, q) {
+    q.set('embed', '1');
+    var to = savedRoute(); if (to) q.set('to', to);
+    frameUrl = url; frameReady = false;
+    clearTimeout(readyTimer);
+    readyTimer = setTimeout(function () { if (!frameReady) lost(); }, 25000);   // never stuck on "Finding" with a page that never came
+    frame.src = url + '/remote#' + q.toString();
+  }
+  function showApp() {
+    frameReady = true; clearTimeout(readyTimer);
+    offShown = false;
+    document.body.classList.add('in-app');
+    show(null);
+    frame.hidden = false;
+    try { if (window.PNGame && window.PNGame.running()) window.PNGame.stop(); } catch (e) {}
+    fit();
+    clearInterval(liveTimer); liveFails = 0;
+    liveTimer = setInterval(checkLive, 20000);
+  }
+  function closeApp() {
+    clearInterval(liveTimer); clearTimeout(readyTimer);
+    frameReady = false; frameUrl = '';
+    frame.hidden = true;
+    try { frame.src = 'about:blank'; } catch (e) {}
+    document.body.classList.remove('in-app');
+  }
+  // the computer went away (off, asleep, Playpen closed, or a new address after a restart): this app's own screen, then
+  // look for it again
+  function lost() {
+    closeApp();
+    offShown = true; show('v-off');
+    $('off-title').textContent = "Can't reach your computer"; $('off-text').hidden = false; $('retry').hidden = false; $('back').hidden = true;
+    try { if (window.PNGame && !window.PNGame.running()) window.PNGame.start($('game')); } catch (e) {}
+    tries = 0; last = [];
+    clearTimeout(timer); timer = setTimeout(find, 3000);
+  }
+  // the computer no longer knows this phone (its away key was replaced, or the phone disconnected there)
+  function needsSetup() {
+    closeApp();
+    $('setup-title').textContent = 'Set this phone up again';
+    $('setup-text').textContent = 'Your computer no longer knows this phone. On your computer, open Playpen, click your profile at the bottom of the sidebar, and scan the code under Your phone.';
+    show('v-setup');
+    try { if (window.PNGame && !window.PNGame.running()) window.PNGame.start($('game-setup')); } catch (e) {}
+  }
+  function checkLive() {
+    if (!frameUrl || !frameReady) return;
+    answers(frameUrl).then(function (ok) {
+      if (!frameUrl) return;
+      if (ok) { liveFails = 0; return; }
+      if (++liveFails >= 2) lost();
+    });
+  }
+  window.addEventListener('message', function (e) {
+    if (!frameUrl || e.origin !== frameUrl || e.source !== frame.contentWindow) return;   // only the computer's own page
+    var d = e.data || {};
+    if (d.pp === 'ready') showApp();
+    if ((d.pp === 'ready' || d.pp === 'route') && typeof d.path === 'string') {
+      var m = /^\/(chat\/[A-Za-z0-9_.-]+)$/.exec(d.path);
+      try { if (m) localStorage.setItem('pp_route', m[1]); else if (d.path === '/') localStorage.removeItem('pp_route'); } catch (x) {}
+    }
+    if (d.pp === 'lost') lost();
+    if (d.pp === 'setup') needsSetup();
+  });
+  // the frame fills the screen between the phone's notch and home bar, and shrinks above the keyboard
+  function fit() {
+    if (frame.hidden) return;
+    var vv = window.visualViewport;
+    if (vv) { frame.style.height = Math.max(200, vv.height - frame.getBoundingClientRect().top + vv.offsetTop) + 'px'; window.scrollTo(0, 0); }
+    else frame.style.height = '';
+  }
+  if (window.visualViewport) { visualViewport.addEventListener('resize', fit); visualViewport.addEventListener('scroll', fit); }
+  window.addEventListener('resize', fit);
+
   // ---- finding the computer, and the off screen while it can't be found
-  var last = [], tries = 0, timer = 0, offShown = false;
+  var last = [], tries = 0, timer = 0;
   function find() {
     clearTimeout(timer);
     tries++;
@@ -112,16 +195,17 @@
       })();
     });
   }
-  function found(url) {
+  function found(to) {
     try { localStorage.setItem('pp_found', parts[0]); } catch (e) {}
     var s =window.PNGame && window.PNGame._state ? window.PNGame._state() : null;
     if (offShown && s && s.mode === 'play') {
       // mid-game: never pulled away; a button says the computer is back
       $('off-title').textContent = 'Your computer is back'; $('off-text').hidden = true; $('retry').hidden = true;
-      var back = $('back'); back.hidden = false; back.onclick = function () { go(url); };
+      var back = $('back'); back.hidden = false; back.onclick = function () { back.hidden = true; show('v-finding'); go(to); };
       return;
     }
-    go(url);
+    show('v-finding');
+    go(to);
   }
   var started = Date.now();
   function notFound() {
@@ -140,7 +224,11 @@
     timer = setTimeout(find, 5000);
   }
   $('retry').onclick = function () { $('retry').textContent = 'Checking…'; tries = 0; last = []; find(); setTimeout(function () { $('retry').textContent = 'Try again'; }, 2500); };
-  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && parts && offShown) { tries = 0; find(); } });
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState !== 'visible' || !parts) return;
+    if (offShown) { tries = 0; find(); }
+    else if (frameReady) { liveFails = 1; checkLive(); }   // back from the background: is the computer still there? (one miss is enough)
+  });
   window.addEventListener('online', function () { if (parts && offShown) { tries = 0; find(); } });
 
   // ---- start
